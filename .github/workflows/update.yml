@@ -1,0 +1,24 @@
+name: Update AEK iCal
+on:
+schedule:
+- cron: '13 5 * * *' # daily ~08:13 Athens time
+workflow_dispatch: {}
+permissions:
+contents: write
+jobs:
+build:
+runs-on: ubuntu-latest
+steps:
+- uses: actions/checkout@v4
+- uses: actions/setup-python@v5
+with:
+python-version: '3.11'
+- run: pip install beautifulsoup4 requests
+- run: python scrape_make_ical.py aek-betsson-bc.ics
+- name: Commit iCal
+run: |
+git config user.name "AEK iCal Bot"
+git config user.email "aek-ical-bot@example.com"
+git add aek-betsson-bc.ics
+git commit -m "Update iCal $(date -u +'%Y-%m-%dT%H:%M:%SZ')" || echo "No changes"
+git push
