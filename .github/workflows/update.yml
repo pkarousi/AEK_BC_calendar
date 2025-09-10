@@ -2,7 +2,7 @@ name: Update AEK iCal
 
 on:
   schedule:
-    - cron: '13 05 * * *'    # daily at ~05:13 UTC (adjust if needed)
+    - cron: '13 05 * * *'    # daily at ~05:13 UTC
   workflow_dispatch: {}
 
 permissions:
@@ -23,13 +23,49 @@ jobs:
       - name: Install dependencies
         run: pip install beautifulsoup4 requests
 
-      - name: Generate iCal
-        run: python scrape_make_ical.py aek-betsson-bc.ics
+      - name: Run scraper (won't fail the workflow)
+        run: |
+          set -euxo pipefail
+          python scrape_make_ical.py aek-betsson-bc.ics || echo "SCRAPER_EXIT=$?" > scraper_status.txt
+        continue-on-error: true
+
+      - name: Ensure ICS exists & print preview
+        run: |
+          if [ ! -f aek-betsson-bc.ics ] || [ ! -s aek-betsson-bc.ics ]; then
+            echo "No ICS or empty ICS — creating placeholder"
+            cat > aek-betsson-bc.ics <<'ICS'
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//AEK Betsson BC Unofficial//EN
+CALSCALE:GREGORIAN
+BEGIN:VEVENT
+UID:placeholder-$(date +%s)@aekbc
+DTSTAMP:$(date -u +%Y%m%dT%H%M%SZ)
+DTSTART;TZID=Europe/Athens:$(date +%Y%m%dT%H%M%S)
+DTEND;TZID=Europe/Athens:$(date -d "+2 hour" +%Y%m%dT%H%M%S)
+SUMMARY:AEK calendar placeholder — scraper returned no events
+DESCRIPTION:This file was auto-generated because the scraper failed or returned no events. Check Actions logs.
+END:VEVENT
+END:VCALENDAR
+ICS
+          fi
+          echo "==== file info ===="
+          ls -la aek-betsson-bc.ics || true
+          echo "==== head of file ===="
+          head -n 80 aek-betsson-bc.ics || true
 
       - name: Commit iCal
         run: |
           git config user.name "AEK iCal Bot"
           git config user.email "aek-ical-bot@example.com"
-          git add aek-betsson-bc.ics
-          git commit -m "Update iCal $(date -u +'%Y-%m-%dT%H:%M:%SZ')" || echo "No changes"
+          git add aek-betsson-bc.ics scraper_status.txt || true
+          git commit -m "Update iCal $(date -u +'%Y-%m-%dT%H:%M:%SZ')" || echo "Nothing to commit"
           git push
+
+      - name: Upload artifact (debug)
+        uses: actions/upload-artifact@v4
+        with:
+          name: aek-ical-debug
+          path: |
+            aek-betsson-bc.ics
+            scraper_status.txt
